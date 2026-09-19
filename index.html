@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Witch — le vol de la sorcière</title>
+<meta name="description" content="File entre les anneaux sur ton balai : 45 secondes pour briller, en esquivant pingouins et crapauds.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<meta name="theme-color" content="#1b0f33">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; background: #1b0f33; touch-action: none;
+    font-family: Georgia, 'Times New Roman', serif; color: #f0eaff; }
+  #jeu { position: fixed; inset: 0; display: block; }
+
+  /* ——— Voiles (accueil / fin) ——— */
+  .voile {
+    position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
+    background: rgba(18, 8, 31, .72); backdrop-filter: blur(3px); padding: 18px;
+  }
+  .voile[hidden] { display: none; }
+  .boite {
+    background: #2a1445; border: 2px solid #ffd27a; border-radius: 22px;
+    padding: 26px 24px; max-width: 420px; width: 100%; text-align: center;
+    box-shadow: 0 12px 44px rgba(0,0,0,.55);
+  }
+  .boite h1 { color: #ffd27a; font-size: 27px; margin-bottom: 4px; }
+  .boite .em { font-size: 52px; line-height: 1.25; }
+  .boite p { color: #c9b3e8; font-size: 15.5px; line-height: 1.55; margin: 10px 0; }
+  .boite p b { color: #f0eaff; }
+  .boite .stats { font-size: 19px; margin: 14px 0; line-height: 1.9; }
+  .boite .stats b { color: #ffd27a; font-size: 26px; }
+  .record { color: #2ee6a8 !important; font-weight: bold; }
+  button.gros {
+    display: block; width: 100%; margin-top: 14px; padding: 15px; border: none; border-radius: 14px;
+    background: #ffd27a; color: #2a1445; font-family: inherit; font-size: 19px; font-weight: bold;
+    cursor: pointer;
+  }
+  button.gros:active { transform: scale(.97); }
+  a.retour { display: inline-block; margin-top: 14px; color: #c9b3e8; font-size: 14.5px; }
+
+  /* ——— Interface en vol ——— */
+  #hud {
+    position: fixed; top: env(safe-area-inset-top, 0); left: 0; right: 0; z-index: 10;
+    display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+    font-size: 17px; pointer-events: none; text-shadow: 0 1px 4px rgba(0,0,0,.6);
+  }
+  #hud[hidden] { display: none; }
+  #hud .sep { flex: 1; }
+  #chronoBox { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 44px); left: 14px; right: 14px;
+    z-index: 10; height: 7px; border-radius: 4px; background: rgba(240,234,255,.18); pointer-events: none; }
+  #chronoBox[hidden] { display: none; }
+  #chrono { height: 100%; width: 100%; border-radius: 4px; background: #2ee6a8; transition: background .3s; }
+</style>
+</head>
+<body>
+
+<canvas id="jeu"></canvas>
+
+<div id="hud" hidden>
+  <span id="hTemps">45 s</span>
+  <span class="sep"></span>
+  <span id="hScore">⭐ 0</span>
+  <span id="hOr">🪙 0</span>
+  <span id="hVies">❤️❤️❤️</span>
+</div>
+<div id="chronoBox" hidden><div id="chrono"></div></div>
+
+<div class="voile" id="accueil">
+  <div class="boite">
+    <div class="em">🧙‍♀️🧹</div>
+    <h1 style="font-size:32px;letter-spacing:1px;">Witch</h1>
+    <p style="margin:0 0 4px;font-style:italic;color:#8a76b8;font-size:14px;">le vol de la sorcière</p>
+    <p>Tu as <b>45 secondes</b> de vol. Passe dans les <b>anneaux</b> pour gagner des points —
+       les <b>anneaux dorés</b> rapportent une pièce 🪙 !</p>
+    <p>Gare aux <b>pingouins</b> 🐧 qui tombent et au <b>crapaud</b> 🐸 qui bondit :
+       trois chocs et le vol s'arrête.</p>
+    <p><b>Appuie</b> pour monter, <b>relâche</b> pour descendre.<br>
+       <span style="font-size:13.5px;">(au clavier : espace ou flèche du haut)</span></p>
+    <p id="quiJoue" style="font-size:14px;"></p>
+    <button class="gros" id="btnVoler">🌙 Voler !</button>
+    <a class="retour" href="https://pierreflory-web.github.io/jeux/">← Retour à Mes Jeux</a>
+  </div>
+</div>
+
+<div class="voile" id="fin" hidden>
+  <div class="boite">
+    <div class="em" id="finEmoji">🧙‍♀️</div>
+    <h1 id="finTitre">Vol terminé !</h1>
+    <div class="stats">
+      Anneaux traversés : <b id="finScore">0</b><br>
+      Pièces dorées : <span style="font-size:19px;">🪙</span> <b id="finOr" style="font-size:19px;">0</b>
+      <div id="finRecord"></div>
+    </div>
+    <button class="gros" id="btnRejouer">🔁 Revoler</button>
+    <a class="retour" href="https://pierreflory-web.github.io/jeux/">← Retour à Mes Jeux</a>
+  </div>
+</div>
+
+<script src="https://pierreflory-web.github.io/jeux/points.js"></script>
+<script>
+/* ═══════════════════════════════════════════════════════════════
+   Witch — course d'obstacles sur balai (45 s)
+   La sorcière vole vers la droite : le décor défile de droite à
+   gauche. Anneau traversé = 1 point, anneau doré = 1 pièce.
+   Pingouins tombants et crapaud bondissant font perdre une vie.
+   ═══════════════════════════════════════════════════════════════ */
+
+const DUREE = 45;            // secondes de vol
+const VIES_DEPART = 3;
+const SB_URL = "https://xmuohrglecqtpoyzssfj.supabase.co/rest/v1";
+const SB_KEY = "sb_publishable_Y9EMQFz64Vt0n1GAs9wv1A_ciDRgNVz";
+
+const canvas = document.getElementById("jeu");
+const ctx = canvas.getContext("2d");
+let W = 0, H = 0, DPR = 1, SOL = 0;
+
+function redimensionner() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = W * DPR; canvas.height = H * DPR;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  SOL = H - Math.max(56, H * 0.09);   // ligne de la forêt en silhouette
+}
+window.addEventListener("resize", redimensionner);
+redimensionner();
+
+const $ = id => document.getElementById(id);
+const session = window.MesJeux ? MesJeux.session() : null;
+
+// Sonde de mise au point (lecture seule, utilisée par les tests)
+window.__witch = function () {
+  return { temps: temps, score: score, or_: or_, vies: vies,
+           sorciere: sorciere, anneaux: anneaux, colonnes: colonnes, crapauds: crapauds };
+};
+
+/* ——— Petits sons (WebAudio, sans fichier) ——— */
+let actx = null;
+function bip(freq, dur, type, vol) {
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const o = actx.createOscillator(), g = actx.createGain();
+    o.type = type || "sine"; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol || .12, actx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.0001, actx.currentTime + dur);
+    o.connect(g); g.connect(actx.destination);
+    o.start(); o.stop(actx.currentTime + dur);
+  } catch (e) {}
+}
+const sonAnneau = () => { bip(880, .12); bip(1320, .18); };
+const sonOr     = () => { bip(1050, .1); bip(1570, .14); bip(2090, .2); };
+const sonChoc   = () => bip(140, .3, "sawtooth", .18);
+const sonCroa   = () => bip(220, .16, "square", .07);
+
+/* ——— Décor fixe généré une fois ——— */
+let etoiles = [], sapins = [];
+function preparerDecor() {
+  etoiles = []; sapins = [];
+  for (let i = 0; i < 70; i++)
+    etoiles.push({ x: Math.random(), y: Math.random() * .75, r: Math.random() * 1.4 + .4, p: Math.random() * 6 });
+  let x = -20;
+  while (x < W + 40) {
+    const l = 26 + Math.random() * 34;
+    sapins.push({ x: x, l: l, h: 30 + Math.random() * 55 });
+    x += l * .8;
+  }
+}
+preparerDecor();
+window.addEventListener("resize", preparerDecor);
+
+/* ——— État d'une partie ——— */
+let etat = "accueil";        // accueil | vol | fin
+let temps, score, or_, vies, invincible, appui;
+let sorciere, anneaux, colonnes, crapauds, nuages, particules, flottants;
+let tSpawnAnneau, tSpawnColonne, tSpawnCrapaud, dernierT, distAnneau;
+
+function nouvellePartie() {
+  temps = DUREE; score = 0; or_ = 0; vies = VIES_DEPART; invincible = 0; appui = false;
+  sorciere = { x: Math.min(W * .27, 170), y: H * .45, vy: 0 };
+  anneaux = []; colonnes = []; crapauds = []; particules = []; flottants = [];
+  nuages = [];
+  for (let i = 0; i < 5; i++)
+    nuages.push({ x: Math.random() * W, y: 40 + Math.random() * H * .4, l: 60 + Math.random() * 90, v: .35 + Math.random() * .3 });
+  tSpawnAnneau = .6; tSpawnColonne = 3.2; tSpawnCrapaud = 6 + Math.random() * 4;
+  distAnneau = 0;
+  dernierT = performance.now();
+  majHud();
+}
+
+/* ——— Vitesse de défilement : accélère doucement au fil du vol ——— */
+function vitesse() {
+  const avancement = 1 - temps / DUREE;
+  return (W * .22) * (1 + avancement * .55);   // px/s
+}
+
+/* ——— Apparition des obstacles ——— */
+function spawnAnneau() {
+  const marge = 90;
+  const dore = Math.random() < .2;
+  anneaux.push({
+    x: W + 60,
+    base: marge + 60 + Math.random() * (SOL - marge - 170),
+    amp: 40 + Math.random() * 70,                 // amplitude de l'oscillation
+    w: .6 + Math.random() * .9,                   // vitesse de l'oscillation
+    phase: Math.random() * 6.28,
+    r: Math.max(52, Math.min(68, H * .085)),      // rayon de l'ouverture
+    dore: dore, y: 0, passe: false
+  });
+}
+function spawnColonne() {
+  // Une ligne verticale portant des pingouins : ils se lâchent un par un,
+  // à intervalle régulier, pendant que la ligne défile avec les anneaux.
+  const n = 1 + (Math.random() < .6 ? 1 : 0);
+  const pingouins = [];
+  for (let i = 0; i < n; i++)
+    pingouins.push({ y: 46 + i * 84, tombe: false, vy: 0 });
+  colonnes.push({ x: W + 40, pingouins: pingouins, tChute: 1.1, intervalle: 1.3 });
+}
+function spawnCrapaud() {
+  // Le crapaud prévient (« ! ») puis bondit vers l'endroit repéré — pas de poursuite.
+  crapauds.push({ x: sorciere.x + 30, y: SOL, vx: 0, vy: 0, phase: "alerte", t: 1.15 });
+  sonCroa();
+}
+
+/* ——— Effets ——— */
+function etincelles(x, y, couleur, n) {
+  for (let i = 0; i < (n || 14); i++) {
+    const a = Math.random() * 6.28, v = 40 + Math.random() * 140;
+    particules.push({ x: x, y: y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, t: .6 + Math.random() * .4, c: couleur });
+  }
+}
+function flotte(x, y, texte, couleur) {
+  flottants.push({ x: x, y: y, texte: texte, c: couleur, t: 1.1 });
+}
+
+/* ——— Collisions et logique ——— */
+function toucher() {
+  if (invincible > 0) return;
+  vies--; invincible = 1.6;
+  sonChoc();
+  etincelles(sorciere.x, sorciere.y, "#d94f3d", 20);
+  if (navigator.vibrate) navigator.vibrate(120);
+  majHud();
+  if (vies <= 0) finDeVol(false);
+}
+
+function avancer(dt) {
+  const v = vitesse();
+  const t = (DUREE - temps);
+
+  // La sorcière : l'appui la fait monter, sinon elle redescend
+  sorciere.vy += (appui ? -1350 : 950) * dt;
+  sorciere.vy = Math.max(-420, Math.min(430, sorciere.vy));
+  sorciere.y += sorciere.vy * dt;
+  if (sorciere.y < 46) { sorciere.y = 46; sorciere.vy = 0; }
+  if (sorciere.y > SOL - 26) { sorciere.y = SOL - 26; sorciere.vy = 0; }
+
+  // Apparitions
+  tSpawnAnneau -= dt;
+  if (tSpawnAnneau <= 0) { spawnAnneau(); tSpawnAnneau = 1.35 + Math.random() * .5 - (1 - temps / DUREE) * .3; }
+  tSpawnColonne -= dt;
+  if (tSpawnColonne <= 0) { spawnColonne(); tSpawnColonne = 5 + Math.random() * 2.5; }
+  tSpawnCrapaud -= dt;
+  if (tSpawnCrapaud <= 0) { spawnCrapaud(); tSpawnCrapaud = 9 + Math.random() * 6; }
+
+  // Anneaux : défilent et oscillent
+  for (const a of anneaux) {
+    a.x -= v * dt;
+    a.y = a.base + Math.sin(t * a.w + a.phase) * a.amp;
+    if (!a.passe && a.x < sorciere.x) {
+      a.passe = true;
+      if (Math.abs(sorciere.y - a.y) < a.r - 8) {
+        if (a.dore) {
+          or_++; sonOr();
+          etincelles(a.x, a.y, "#ffd27a", 22);
+          flotte(a.x, a.y - a.r, "+1 🪙", "#ffd27a");
+        } else {
+          score++; sonAnneau();
+          etincelles(a.x, a.y, "#c48bff", 14);
+          flotte(a.x, a.y - a.r, "+1 ⭐", "#c48bff");
+        }
+        if (a.dore) score++;      // l'anneau doré donne aussi son point
+        majHud();
+      }
+    }
+  }
+  anneaux = anneaux.filter(a => a.x > -80);
+
+  // Colonnes de pingouins
+  for (const c of colonnes) {
+    c.x -= v * dt;
+    if (c.x < W) {
+      c.tChute -= dt;
+      if (c.tChute <= 0) {
+        const suivant = c.pingouins.find(p => !p.tombe);
+        if (suivant) { suivant.tombe = true; c.tChute = c.intervalle; }
+      }
+    }
+    for (const p of c.pingouins) {
+      if (p.tombe) { p.vy += 780 * dt; p.y += p.vy * dt; }
+      // collision (le pingouin, perché ou tombant, fait perdre une vie)
+      const dx = c.x - sorciere.x, dy = p.y - sorciere.y;
+      if (p.y < SOL + 30 && dx * dx + dy * dy < 30 * 30) toucher();
+    }
+    c.pingouins = c.pingouins.filter(p => p.y < H + 40);
+  }
+  colonnes = colonnes.filter(c => c.x > -40 && c.pingouins.length);
+
+  // Crapauds
+  for (const cr of crapauds) {
+    if (cr.phase === "alerte") {
+      cr.t -= dt;
+      if (cr.t <= 0) {
+        cr.phase = "saut";
+        const dy = (sorciere.y - 30) - SOL;
+        cr.vy = -Math.sqrt(Math.max(1, -2 * 1500 * dy)) - 60;   // assez pour l'atteindre
+        cr.vx = (sorciere.x - cr.x) * 1.1;
+        sonCroa();
+      }
+    } else {
+      cr.vy += 1500 * dt;
+      cr.x += (cr.vx - v * .3) * dt;
+      cr.y += cr.vy * dt;
+      const dx = cr.x - sorciere.x, dy = cr.y - sorciere.y;
+      if (dx * dx + dy * dy < 30 * 30) { toucher(); cr.y = H + 999; }
+    }
+  }
+  crapauds = crapauds.filter(cr => cr.y < H + 60);
+
+  // Nuages, particules, textes flottants
+  for (const n of nuages) { n.x -= v * n.v * dt; if (n.x < -n.l * 2) { n.x = W + n.l; n.y = 40 + Math.random() * H * .4; } }
+  for (const p of particules) { p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 300 * dt; p.t -= dt; }
+  particules = particules.filter(p => p.t > 0);
+  for (const f of flottants) { f.y -= 42 * dt; f.t -= dt; }
+  flottants = flottants.filter(f => f.t > 0);
+
+  if (invincible > 0) invincible -= dt;
+
+  // Chrono
+  temps -= dt;
+  majHud();
+  if (temps <= 0) finDeVol(true);
+}
+
+/* ——— Dessin ——— */
+function dessiner() {
+  const t = performance.now() / 1000;
+
+  // Ciel de nuit
+  const ciel = ctx.createLinearGradient(0, 0, 0, H);
+  ciel.addColorStop(0, "#120826"); ciel.addColorStop(.55, "#2a1445"); ciel.addColorStop(1, "#3c2469");
+  ctx.fillStyle = ciel; ctx.fillRect(0, 0, W, H);
+
+  // Étoiles qui scintillent
+  for (const e of etoiles) {
+    ctx.globalAlpha = .45 + .45 * Math.sin(t * 2 + e.p);
+    ctx.fillStyle = "#f0eaff";
+    ctx.beginPath(); ctx.arc(e.x * W, e.y * H, e.r, 0, 6.28); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Lune
+  const lx = W * .82, ly = H * .16, lr = Math.min(52, W * .09);
+  ctx.fillStyle = "#ffeec2";
+  ctx.shadowColor = "#ffeec2"; ctx.shadowBlur = 40;
+  ctx.beginPath(); ctx.arc(lx, ly, lr, 0, 6.28); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = "rgba(210,180,140,.25)";
+  ctx.beginPath(); ctx.arc(lx - lr * .3, ly - lr * .2, lr * .18, 0, 6.28); ctx.fill();
+  ctx.beginPath(); ctx.arc(lx + lr * .25, ly + lr * .3, lr * .12, 0, 6.28); ctx.fill();
+
+  // Nuages
+  ctx.fillStyle = "rgba(120,95,170,.35)";
+  for (const n of nuages || []) {
+    ctx.beginPath();
+    ctx.ellipse(n.x, n.y, n.l, n.l * .32, 0, 0, 6.28);
+    ctx.ellipse(n.x + n.l * .5, n.y - n.l * .14, n.l * .6, n.l * .25, 0, 0, 6.28);
+    ctx.fill();
+  }
+
+  // Forêt en silhouette
+  ctx.fillStyle = "#0d0619";
+  ctx.fillRect(0, SOL, W, H - SOL);
+  ctx.beginPath();
+  for (const s of sapins) {
+    ctx.moveTo(s.x, SOL + 2);
+    ctx.lineTo(s.x + s.l / 2, SOL - s.h);
+    ctx.lineTo(s.x + s.l, SOL + 2);
+  }
+  ctx.fill();
+
+  if (etat !== "vol" && etat !== "fin") return;
+
+  ctx.textAlign = "center"; ctx.textBaseline = "middle";
+
+  // Anneaux (moitié arrière, sorcière, moitié avant : ici tout derrière la sorcière suffit)
+  for (const a of anneaux) {
+    const c1 = a.dore ? "#ffd27a" : "#c48bff";
+    const c2 = a.dore ? "#b8860b" : "#7a4fb0";
+    ctx.lineWidth = a.dore ? 9 : 8;
+    ctx.shadowColor = c1; ctx.shadowBlur = a.dore ? 22 : 12;
+    ctx.strokeStyle = c2;
+    ctx.beginPath(); ctx.ellipse(a.x + 5, a.y, a.r * .28, a.r, 0, 0, 6.28); ctx.stroke();
+    ctx.strokeStyle = c1;
+    ctx.beginPath(); ctx.ellipse(a.x, a.y, a.r * .28, a.r, 0, 0, 6.28); ctx.stroke();
+    ctx.shadowBlur = 0;
+    if (a.dore) {
+      ctx.globalAlpha = .5 + .5 * Math.sin(t * 6);
+      ctx.font = "16px serif"; ctx.fillText("✨", a.x, a.y - a.r - 16);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  // Colonnes de pingouins
+  for (const c of colonnes) {
+    ctx.strokeStyle = "rgba(160,200,255,.5)"; ctx.lineWidth = 3;
+    ctx.setLineDash([7, 8]);
+    const bas = Math.max(...c.pingouins.filter(p => !p.tombe).map(p => p.y), 40);
+    ctx.beginPath(); ctx.moveTo(c.x, 0); ctx.lineTo(c.x, bas + 14); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = "34px serif";
+    for (const p of c.pingouins) ctx.fillText("🐧", c.x, p.y);
+  }
+
+  // Crapauds
+  ctx.font = "36px serif";
+  for (const cr of crapauds) {
+    if (cr.phase === "alerte") {
+      ctx.fillText("🐸", cr.x, SOL - 16);
+      ctx.globalAlpha = .5 + .5 * Math.sin(t * 12);
+      ctx.fillStyle = "#d94f3d"; ctx.font = "bold 30px Georgia";
+      ctx.fillText("!", cr.x, SOL - 58);
+      ctx.globalAlpha = 1; ctx.font = "36px serif";
+    } else {
+      ctx.save();
+      ctx.translate(cr.x, cr.y);
+      ctx.rotate(Math.sin(t * 9) * .25);
+      ctx.fillText("🐸", 0, 0);
+      ctx.restore();
+    }
+  }
+
+  // La sorcière (clignote quand elle est invincible)
+  if (invincible <= 0 || Math.sin(t * 22) > -0.3) {
+    ctx.save();
+    ctx.translate(sorciere.x, sorciere.y);
+    ctx.rotate(Math.max(-.32, Math.min(.32, sorciere.vy / 900)));
+    // traînée d'étoiles du balai
+    ctx.font = "15px serif"; ctx.globalAlpha = .75;
+    ctx.fillText("✨", -46, 10 + Math.sin(t * 10) * 3);
+    ctx.globalAlpha = .4;
+    ctx.fillText("✨", -62, 4 - Math.sin(t * 8) * 4);
+    ctx.globalAlpha = 1;
+    ctx.font = "30px serif";
+    ctx.fillText("🧹", -14, 10);
+    ctx.font = "40px serif";
+    ctx.fillText("🧙‍♀️", 4, -4);
+    ctx.restore();
+  }
+
+  // Particules
+  for (const p of particules) {
+    ctx.globalAlpha = Math.max(0, p.t);
+    ctx.fillStyle = p.c;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 2.6, 0, 6.28); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Textes flottants (+1 ⭐ / +1 🪙)
+  for (const f of flottants) {
+    ctx.globalAlpha = Math.min(1, f.t);
+    ctx.fillStyle = f.c; ctx.font = "bold 21px Georgia";
+    ctx.fillText(f.texte, f.x, f.y);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ——— Boucle ——— */
+function boucle(now) {
+  if (etat === "vol") {
+    const dt = Math.min(.05, (now - dernierT) / 1000);
+    dernierT = now;
+    avancer(dt);
+  }
+  dessiner();
+  requestAnimationFrame(boucle);
+}
+requestAnimationFrame(boucle);
+
+/* ——— Interface ——— */
+function majHud() {
+  $("hTemps").textContent = Math.max(0, Math.ceil(temps)) + " s";
+  $("hScore").textContent = "⭐ " + score;
+  $("hOr").textContent = "🪙 " + or_;
+  $("hVies").textContent = "❤️".repeat(vies) + "🖤".repeat(VIES_DEPART - vies);
+  const part = Math.max(0, temps / DUREE);
+  $("chrono").style.width = (part * 100) + "%";
+  $("chrono").style.background = part < .2 ? "#d94f3d" : part < .45 ? "#ffd27a" : "#2ee6a8";
+}
+
+function demarrer() {
+  nouvellePartie();
+  etat = "vol";
+  $("accueil").hidden = true; $("fin").hidden = true;
+  $("hud").hidden = false; $("chronoBox").hidden = false;
+  dernierT = performance.now();
+}
+
+/* ——— Fin de vol : récap + points pour le lanceur ——— */
+const CLE_RECORD = "witch_record_" + (session ? session.id : "local");
+function record() { try { return parseInt(localStorage.getItem(CLE_RECORD)) || 0; } catch (e) { return 0; } }
+
+async function crediterPieces(n) {
+  // Les pièces des anneaux dorés sont créditées directement (comme le Ranch).
+  if (!session || !n) return;
+  try {
+    const res = await fetch(SB_URL + "/players?select=coins&id=eq." + session.id, {
+      headers: { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY }
+    });
+    const rows = await res.json();
+    if (!rows[0]) return;
+    await fetch(SB_URL + "/players?id=eq." + session.id, {
+      method: "PATCH",
+      headers: { "apikey": SB_KEY, "Authorization": "Bearer " + SB_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ coins: (rows[0].coins || 0) + n })
+    });
+  } catch (e) { /* pas de réseau : tant pis pour cette fois */ }
+}
+
+async function finDeVol(complet) {
+  if (etat !== "vol") return;
+  etat = "fin";
+  $("hud").hidden = true; $("chronoBox").hidden = true;
+
+  const nouveauRecord = score > record();
+  if (nouveauRecord) { try { localStorage.setItem(CLE_RECORD, String(score)); } catch (e) {} }
+
+  $("finEmoji").textContent = complet ? (score >= 10 ? "🌟🧙‍♀️🌟" : "🧙‍♀️") : "💫";
+  $("finTitre").textContent = complet ? "Vol terminé !" : "Aïe, le balai a cédé…";
+  $("finScore").textContent = score;
+  $("finOr").textContent = or_;
+  $("finRecord").innerHTML = nouveauRecord && score > 0
+    ? "<span class='record'>🎉 Nouveau record personnel !</span>"
+    : (record() ? "<span style='font-size:14px;color:#c9b3e8;'>Ton record : " + record() + "</span>" : "");
+  $("fin").hidden = false;
+
+  // Points pour le classement du lanceur
+  if (window.MesJeux && score >= 1) {
+    const lignes = [[score, score + (score > 1 ? " anneaux traversés" : " anneau traversé")]];
+    if (score >= 10) lignes.push([5, "Vol de 10 anneaux et plus"]);
+    try { await MesJeux.award("witch", lignes, { anneaux: score }); } catch (e) {}
+  }
+  await crediterPieces(or_);
+}
+
+/* ——— Contrôles ——— */
+function appuiOn(e)  { if (e.cancelable) e.preventDefault(); if (etat === "vol") appui = true; }
+function appuiOff()  { appui = false; }
+canvas.addEventListener("pointerdown", appuiOn);
+window.addEventListener("pointerup", appuiOff);
+window.addEventListener("pointercancel", appuiOff);
+window.addEventListener("keydown", e => {
+  if (e.code === "Space" || e.code === "ArrowUp") { e.preventDefault(); if (etat === "vol") appui = true; }
+});
+window.addEventListener("keyup", e => {
+  if (e.code === "Space" || e.code === "ArrowUp") appui = false;
+});
+
+$("btnVoler").addEventListener("click", demarrer);
+$("btnRejouer").addEventListener("click", demarrer);
+
+if (session && session.pseudo) $("quiJoue").innerHTML = "Bon vol, <b>" + session.pseudo + "</b> !";
+else $("quiJoue").innerHTML = "⭐ Connecte-toi sur <b>Mes Jeux</b> pour gagner points et pièces.";
+
+nouvellePartie();   // pour que le décor de l'accueil soit animé
+etat = "accueil";
+
+if ("serviceWorker" in navigator && location.protocol === "https:") {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>
