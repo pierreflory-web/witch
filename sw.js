@@ -1,4 +1,4 @@
-const CACHE = 'witch-v1';
+const CACHE = 'witch-v2';
 const ASSETS = [
   '.',
   'index.html',
