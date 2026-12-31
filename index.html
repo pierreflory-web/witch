@@ -50,6 +50,11 @@
   #hud .sep { flex: 1; }
   #chronoBox { position: fixed; top: calc(env(safe-area-inset-top, 0px) + 44px); left: 14px; right: 14px;
     z-index: 10; height: 7px; border-radius: 4px; background: rgba(240,234,255,.18); pointer-events: none; }
+  .aides { display: flex; gap: 8px; justify-content: center; margin: 10px 0 2px; flex-wrap: wrap; }
+  .aides:empty { display: none; }
+  .aides button { background: rgba(240,234,255,.1); color: #f0eaff; border: 2px solid rgba(240,234,255,.3); border-radius: 12px;
+    padding: 9px 12px; font-family: inherit; font-size: 15px; font-weight: bold; cursor: pointer; }
+  .aides button.on { background: #ffd27a; color: #2a1445; border-color: #ffd27a; }
   #chronoBox[hidden] { display: none; }
   #chrono { height: 100%; width: 100%; border-radius: 4px; background: #2ee6a8; transition: background .3s; }
 </style>
@@ -80,6 +85,7 @@
     <p><b>Garde le doigt sur l'écran</b> : la sorcière suit ton doigt !<br>
        <span style="font-size:13.5px;">(au clavier : espace ou flèche du haut pour monter)</span></p>
     <p id="quiJoue" style="font-size:14px;"></p>
+    <div class="aides" id="aidesA"></div>
     <button class="gros" id="btnVoler">🌙 Voler !</button>
     <a class="retour" href="https://pierreflory-web.github.io/jeux/">← Retour à Mes Jeux</a>
   </div>
@@ -94,6 +100,7 @@
       Pièces dorées : <span style="font-size:19px;">🪙</span> <b id="finOr" style="font-size:19px;">0</b>
       <div id="finRecord"></div>
     </div>
+    <div class="aides" id="aidesF"></div>
     <button class="gros" id="btnRejouer">🔁 Revoler</button>
     <a class="retour" href="https://pierreflory-web.github.io/jeux/">← Retour à Mes Jeux</a>
   </div>
@@ -181,14 +188,14 @@ window.addEventListener("resize", preparerDecor);
 
 /* ——— État d'une partie ——— */
 let etat = "accueil";        // accueil | vol | fin
-let temps, score, or_, vies, invincible, appui;
+let temps, score, or_, vies, invincible, appui, dureeTot = DUREE, bouclier = false;
 let sorciere, anneaux, colonnes, crapauds, nuages, particules, flottants;
 let tSpawnAnneau, tSpawnColonne, tSpawnCrapaud, dernierT, distAnneau;
 let chauves, filante, serie, combo, clinLune, nuageLune, luneSourire;
 let feuxRestants, feuxTimer, tSpawnChauve, tSpawnFilante;
 
 function nouvellePartie() {
-  temps = DUREE; score = 0; or_ = 0; vies = VIES_DEPART; invincible = 0; appui = false;
+  temps = DUREE; dureeTot = DUREE; bouclier = false; score = 0; or_ = 0; vies = VIES_DEPART; invincible = 0; appui = false;
   sorciere = { x: Math.min(W * .27, 170), y: H * .45, vy: 0 };
   anneaux = []; colonnes = []; crapauds = []; particules = []; flottants = [];
   chauves = []; filante = null;
@@ -209,7 +216,7 @@ function nouvellePartie() {
 
 /* ——— Vitesse de défilement : accélère doucement au fil du vol ——— */
 function vitesse() {
-  const avancement = 1 - temps / DUREE;
+  const avancement = 1 - temps / dureeTot;
   return (W * .17) * (1 + avancement * .35);   // px/s
 }
 
@@ -261,6 +268,12 @@ function flotte(x, y, texte, couleur) {
 /* ——— Collisions et logique ——— */
 function toucher() {
   if (invincible > 0) return;
+  if (bouclier) {   // 🛡️ aide : le bouclier absorbe ce choc
+    bouclier = false; invincible = 1.2;
+    etincelles(sorciere.x, sorciere.y, "#8fd8ff", 22);
+    if (navigator.vibrate) navigator.vibrate(60);
+    majHud(); return;
+  }
   vies--; invincible = 1.6;
   sonChoc();
   etincelles(sorciere.x, sorciere.y, "#d94f3d", 20);
@@ -271,7 +284,7 @@ function toucher() {
 
 function avancer(dt) {
   const v = vitesse();
-  const t = (DUREE - temps);
+  const t = (dureeTot - temps);
 
   // La sorcière : au doigt elle suit la hauteur du doigt collé à l'écran ;
   // au clavier, appui = monter, sinon elle redescend
@@ -290,7 +303,7 @@ function avancer(dt) {
 
   // Apparitions
   tSpawnAnneau -= dt;
-  if (tSpawnAnneau <= 0) { spawnAnneau(); tSpawnAnneau = 1.35 + Math.random() * .5 - (1 - temps / DUREE) * .3; }
+  if (tSpawnAnneau <= 0) { spawnAnneau(); tSpawnAnneau = 1.35 + Math.random() * .5 - (1 - temps / dureeTot) * .3; }
   tSpawnColonne -= dt;
   if (tSpawnColonne <= 0) { spawnColonne(); tSpawnColonne = 6.5 + Math.random() * 3; }
   tSpawnCrapaud -= dt;
@@ -590,6 +603,11 @@ function dessiner() {
     }
   }
 
+  // Halo du bouclier d'aide
+  if (bouclier) {
+    ctx.save(); ctx.strokeStyle = "rgba(143,216,255," + (.55 + .25 * Math.sin(t * 6)) + ")"; ctx.lineWidth = 3;
+    ctx.fillStyle = "rgba(143,216,255,.12)"; ctx.beginPath(); ctx.arc(sorciere.x, sorciere.y, 34, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); ctx.restore();
+  }
   // La sorcière (clignote quand elle est invincible)
   if (invincible <= 0 || Math.sin(t * 22) > -0.3) {
     ctx.save();
@@ -683,14 +701,18 @@ function majHud() {
   $("hCombo").hidden = !combo;
   $("hScore").textContent = "⭐ " + score;
   $("hOr").textContent = "🪙 " + or_;
-  $("hVies").textContent = "❤️".repeat(vies) + "🖤".repeat(VIES_DEPART - vies);
-  const part = Math.max(0, temps / DUREE);
+  $("hVies").textContent = (bouclier ? "🛡️" : "") + "❤️".repeat(vies) + "🖤".repeat(VIES_DEPART - vies);
+  const part = Math.max(0, temps / dureeTot);
   $("chrono").style.width = (part * 100) + "%";
   $("chrono").style.background = part < .2 ? "#d94f3d" : part < .45 ? "#ffd27a" : "#2ee6a8";
 }
 
-function demarrer() {
+let demarrageEnCours = false;
+async function demarrer() {
+  if (demarrageEnCours) return; demarrageEnCours = true;
   nouvellePartie();
+  await appliquerAides();
+  demarrageEnCours = false;
   etat = "vol";
   $("accueil").hidden = true; $("fin").hidden = true;
   $("hud").hidden = false; $("chronoBox").hidden = false;
@@ -767,6 +789,40 @@ window.addEventListener("keydown", e => {
 window.addEventListener("keyup", e => {
   if (e.code === "Space" || e.code === "ArrowUp") appui = false;
 });
+
+/* ——— Aides du pack Sorcière (Mes Jeux) : 🛡️ bouclier, ⏱️ +10 s ——— */
+let stock = {}, choix = { bouclier: false, secondes: false };
+const AIDES_W = [["bouclier", "🛡️ Bouclier", "absorbe un choc"], ["secondes", "⏱️ +10 s", "10 secondes de vol en plus"]];
+async function chargerAides() {
+  try { stock = (window.MesJeux && MesJeux.bonus) ? (await MesJeux.bonus("witch")) || {} : {}; } catch (e) { stock = {}; }
+  dessinerAides();
+}
+function dessinerAides() {
+  ["aidesA", "aidesF"].forEach(function (id) {
+    const box = $(id); box.innerHTML = "";
+    AIDES_W.forEach(function (a) {
+      const n = stock[a[0]] || 0; if (n < 1) return;
+      const b = document.createElement("button");
+      b.className = choix[a[0]] ? "on" : ""; b.title = a[2];
+      b.textContent = a[1] + " ×" + n + (choix[a[0]] ? " ✓" : "");
+      b.onclick = function () { choix[a[0]] = !choix[a[0]]; dessinerAides(); };
+      box.appendChild(b);
+    });
+  });
+}
+async function appliquerAides() {
+  for (const a of AIDES_W) {
+    const k = a[0]; if (!choix[k]) continue; choix[k] = false;
+    let reste = -1;
+    try { reste = await MesJeux.utiliser("witch", k); } catch (e) { reste = -1; }
+    if (reste < 0) { stock[k] = 0; continue; }       // plus d'objet : on n'applique pas
+    stock[k] = reste;
+    if (k === "bouclier") bouclier = true;
+    if (k === "secondes") { temps += 10; dureeTot += 10; }
+  }
+  majHud(); dessinerAides();
+}
+chargerAides();
 
 $("btnVoler").addEventListener("click", demarrer);
 $("btnRejouer").addEventListener("click", demarrer);
